@@ -1,0 +1,442 @@
+@inject IJSRuntime JS
+@inject HttpClient Http
+@using System.Net.Http.Headers
+@using System.Numerics
+
+<main class="game">
+    <header class="hud" aria-label="Run status">
+        @if (_state is State.Playing or State.Paused)
+        {
+            var p = _engine.Player;
+            <div class="plate"><small>Hearts</small><span class="hearts" role="img" aria-label="@($"{p.Hearts} of 4 hearts")">@(new string('♥', Math.Max(0, p.Hearts)))<i>@(new string('♥', Math.Max(0, 4 - p.Hearts)))</i></span></div>
+            <div class="plate"><small>Shots</small><span class="ammo" role="img" aria-label="@(p.ReloadTime > 0 ? "Reloading" : $"{p.Ammo} of 6 shots")">
+                @if (p.ReloadTime > 0)
+                {
+                    <em>reload</em>
+                }
+                else
+                {
+                    @(new string('▮', Math.Max(0, p.Ammo)))<i>@(new string('▮', Math.Max(0, 6 - p.Ammo)))</i>
+                }
+            </span></div>
+            <div class="plate" aria-live="polite"><small>Floor</small><b>@_engine.Floor</b></div>
+            <div class="plate"><small>Score</small><b>@_engine.Score.ToString("N0")</b></div>
+            @if (_engine.Combo > 1)
+            {
+                <div class="plate combo"><small>Air combo</small><b>x@(_engine.Combo)</b></div>
+            }
+            <button class="pause" aria-label="Pause" @onclick="Pause">II</button>
+        }
+    </header>
+
+    <div class="stage">
+        <canvas id="view" role="img" aria-label="The shaft: ledges, hook rings, enemies and rising lava"></canvas>
+        @if (_state == State.Playing && _engine.Floor == 1)
+        {
+            <p class="hint" role="status">
+                <span class="kb">@Hints[_hint].Keys</span>
+                <span class="tc">@Hints[_hint].Touch</span>
+            </p>
+        }
+    </div>
+
+    <aside class="guide" aria-label="Controls">
+        @if (_state is State.Playing or State.Paused)
+        {
+            @Controls
+        }
+    </aside>
+
+    @if (_state == State.Playing)
+    {
+        <div class="pad" data-pad aria-label="Move pad"><span>▲</span><span>◀</span><span>▶</span><span>▼</span></div>
+        <div class="buttons">
+            <button class="b-kick" data-act="kick">Kick</button>
+            <button class="b-shoot" data-act="shoot">Shoot</button>
+            <button class="b-hook" data-act="hook">Hook</button>
+            <button class="b-jump" data-act="jump">Jump</button>
+        </div>
+    }
+
+    @if (_state != State.Playing && _ready)
+    {
+        <div class="screen">
+            <section class="panel @(_state is State.Menu or State.Leaderboard or State.Paused ? "wide" : "")">
+                @switch (_state)
+                {
+                    case State.Menu:
+                        <div class="columns">
+                            <div class="stack">
+                                <h1 class="title">Cinderhook</h1>
+                                <p class="lead">Hook, swing and kick your way up the furnace. The lava is coming.</p>
+                                <button class="primary big" data-focus @onclick="Start">Climb</button>
+                                <button @onclick="ShowLeaderboard">Leaderboard</button>
+                                <button aria-pressed="@(_muted ? "true" : "false")" @onclick="ToggleMute">Sound: @(_muted ? "off" : "on")</button>
+                                <p class="foot">
+                                    @if (_best > 0)
+                                    {
+                                        <span>Best <b>@_best.ToString("N0")</b></span>
+                                    }
+                                    <span>@(_user != null ? $"Signed in as {_user}" : "Sign in at the portal to save scores")</span>
+                                </p>
+                            </div>
+                            <div class="howto">
+                                <h2>How to climb</h2>
+                                @Controls
+                                <p class="tip">Aim at a glowing ring and hook it. Climb past each gold landing to heal. Kills made in the air multiply.</p>
+                            </div>
+                        </div>
+                        break;
+
+                    case State.Paused:
+                        <div class="columns">
+                            <div class="stack">
+                                <h1 tabindex="-1" data-focus>Paused</h1>
+                                <button class="primary big" @onclick="Resume">Resume</button>
+                                <button aria-pressed="@(_muted ? "true" : "false")" @onclick="ToggleMute">Sound: @(_muted ? "off" : "on")</button>
+                                <button @onclick="Start">Restart</button>
+                                <button @onclick="ToMenu">Main menu</button>
+                            </div>
+                            <div class="howto">
+                                <h2>Controls</h2>
+                                @Controls
+                            </div>
+                        </div>
+                        break;
+
+                    case State.Over:
+                        <h1 tabindex="-1" data-focus>Burnt out</h1>
+                        <p class="total">
+                            <small>Score</small>
+                            <b>@_engine.Score.ToString("N0")</b>
+                        </p>
+                        <dl class="tiles">
+                            <div><dt>Floor</dt><dd>@_engine.Floor</dd></div>
+                            <div><dt>Kills</dt><dd>@_engine.Kills</dd></div>
+                            <div class="@(_newBest ? "new" : "")"><dt>@(_newBest ? "New best" : "Best")</dt><dd>@_best.ToString("N0")</dd></div>
+                        </dl>
+                        <p class="lead" role="status">@_saveStatus</p>
+                        @if (_personalBest is { Count: > 0 })
+                        {
+                            <table>
+                                <caption>Your best runs</caption>
+                                <tbody>
+                                    @foreach (var run in _personalBest)
+                                    {
+                                        <tr><td>@run.Value.ToString("N0")</td><td>@run.Kills kills</td><td>Floor @run.Level</td><td>@run.PlayedAt.ToLocalTime().ToString("MMM d")</td></tr>
+                                    }
+                                </tbody>
+                            </table>
+                        }
+                        <button class="primary big" @onclick="Start">Climb again</button>
+                        <div class="row">
+                            <button @onclick="ShowLeaderboard">Leaderboard</button>
+                            <button @onclick="ToMenu">Main menu</button>
+                        </div>
+                        break;
+
+                    case State.Leaderboard:
+                        <h1 tabindex="-1">Leaderboard</h1>
+                        <div class="scroll" tabindex="0" aria-label="Top scores">
+                            @if (_loading)
+                            {
+                                <p role="status">Loading scores…</p>
+                            }
+                            else if (_leaderboard == null)
+                            {
+                                <p role="alert">Could not reach the portal, so there are no scores to show.</p>
+                                <button @onclick="LoadLeaderboard">Try again</button>
+                            }
+                            else if (_leaderboard.Count == 0)
+                            {
+                                <p>No scores yet. Finish a run while signed in to take first place.</p>
+                            }
+                            else
+                            {
+                                <table>
+                                    <thead><tr><th>#</th><th>Player</th><th>Score</th><th>Kills</th><th>Floor</th></tr></thead>
+                                    <tbody>
+                                        @foreach (var (e, i) in _leaderboard.Select((e, i) => (e, i)))
+                                        {
+                                            <tr class="@(e.Username == _user ? "self" : "")">
+                                                <td>@(i + 1)</td>
+                                                <td>@e.Username@(e.Username == _user ? " (you)" : "")</td>
+                                                <td>@e.Value.ToString("N0")</td>
+                                                <td>@e.Kills</td>
+                                                <td>@e.Level</td>
+                                            </tr>
+                                        }
+                                    </tbody>
+                                </table>
+                            }
+                        </div>
+                        <button class="primary" data-focus @onclick="CloseLeaderboard">Back</button>
+                        break;
+                }
+            </section>
+        </div>
+    }
+</main>
+
+@code {
+    // first-floor coaching: one line at a time, each cleared by doing what it asks
+    private static readonly (string Keys, string Touch, GameEventType Done)[] Hints =
+    [
+        ("Point at a ring, then hold right mouse or Shift to hook", "Hold Hook to grab the glowing ring", GameEventType.Hooked),
+        ("W reels up. Space leaps off the rope", "▲ reels up. Jump leaps off the rope", GameEventType.Released),
+        ("Hold left mouse or Q to shoot", "Hold Shoot to fire", GameEventType.Shot),
+        ("F or E kicks. Hold S and kick to dive", "Kick an enemy. ▼ + Kick dives", GameEventType.Kicked),
+        ("Stay above the lava and climb past the gold landing", "Stay above the lava and climb past the gold landing", GameEventType.GameOver),
+    ];
+
+    private RenderFragment Controls => @<div>
+        <dl class="keys kb">
+            <dt>Move</dt><dd><kbd>A</kbd><kbd>D</kbd></dd>
+            <dt>Reel up / down</dt><dd><kbd>W</kbd><kbd>S</kbd></dd>
+            <dt>Jump</dt><dd><kbd>Space</kbd></dd>
+            <dt>Hook (hold)</dt><dd><kbd>Right mouse</kbd><kbd>Shift</kbd></dd>
+            <dt>Shoot (hold)</dt><dd><kbd>Left mouse</kbd><kbd>Q</kbd></dd>
+            <dt>Kick / dive</dt><dd><kbd>F</kbd><kbd>E</kbd></dd>
+            <dt>Pause</dt><dd><kbd>P</kbd><kbd>Esc</kbd></dd>
+        </dl>
+        <p class="tip kb">On a touchpad, use Shift to hook and Q to shoot. Arrows, J, K and L also work.</p>
+        <dl class="keys tc">
+            <dt>Left pad</dt><dd>Move, ▲▼ reel</dd>
+            <dt>Jump</dt><dd>Jump, or leap off the rope</dd>
+            <dt>Hook</dt><dd>Hold to swing</dd>
+            <dt>Shoot</dt><dd>Hold to fire</dd>
+            <dt>Kick</dt><dd>▼ + Kick dives</dd>
+        </dl>
+    </div>;
+
+    public record LeaderboardEntry(string Username, int Value, int Kills, int Level, DateTime PlayedAt);
+
+    private enum State { Menu, Playing, Paused, Over, Leaderboard }
+
+    // input bits, mirrored in gameInterop.js
+    private const int Left = 1, Right = 2, Up = 4, Down = 8, Jump = 16, Hook = 32, Shoot = 64, Kick = 128, PauseKey = 256, LostFocus = 512;
+
+    private State _state = State.Menu;
+    private State _returnTo = State.Menu; // where Back leads from the leaderboard
+    private Engine _engine = NewEngine();
+    private bool _ready, _newBest, _loading, _muted;
+    private int _best, _pending, _hint;
+    private float _accumulator;
+    private string? _token, _user;
+    private string _saveStatus = "";
+    private List<LeaderboardEntry>? _leaderboard, _personalBest;
+    private object? _hudKey;
+
+    private IJSInProcessRuntime Js => (IJSInProcessRuntime)JS;
+
+    private static Engine NewEngine() => new(Random.Shared.Next());
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        int.TryParse(Js.Invoke<string?>("localStorage.getItem", "ch_highscore"), out _best);
+        _muted = Js.Invoke<string?>("localStorage.getItem", "ch_muted") == "1";
+        _token = Js.Invoke<string?>("localStorage.getItem", "jwt");
+        _user = Username(_token);
+        if (_user == null) _token = null; // malformed token = guest
+        // the page lives as long as the app, so this reference is never disposed
+        await JS.InvokeVoidAsync("gameInterop.start", DotNetObjectReference.Create(this));
+        _ready = true;
+        StateHasChanged();
+        Js.InvokeVoid("gameInterop.focusScreen");
+    }
+
+    /// <summary>One animation frame: advance the engine by whole steps and return what to draw.</summary>
+    [JSInvokable]
+    public float[] Tick(float elapsed, int bits, float? aimX, float? aimY)
+    {
+        if (_state == State.Playing)
+        {
+            if ((bits & (PauseKey | LostFocus)) != 0) Pause();
+            else Simulate(elapsed, bits, aimX is { } x && aimY is { } y ? new Vector2(x, y) : null);
+        }
+        else if ((bits & PauseKey) != 0)
+        {
+            if (_state == State.Paused) Resume();
+            else if (_state == State.Leaderboard) CloseLeaderboard();
+        }
+        return Snapshot();
+    }
+
+    private void Simulate(float elapsed, int bits, Vector2? aim)
+    {
+        // a press stays pending until a step has seen it (some frames on fast screens run no step)
+        _pending |= bits;
+        _accumulator += Math.Clamp(elapsed, 0, 0.05f);
+        // ponytail: no render interpolation; add it if 144 Hz screens show judder
+        for (var first = true; _accumulator >= Engine.Dt; _accumulator -= Engine.Dt, first = false)
+        {
+            var b = first ? _pending : bits;
+            _pending = 0;
+            _engine.Step(new InputState(
+                new Vector2(Axis(b, Left, Right), Axis(b, Up, Down)), aim,
+                (b & Jump) != 0, (b & Hook) != 0, (b & Shoot) != 0, (b & Kick) != 0));
+        }
+        if (_engine.IsOver) EndRun();
+        else RefreshHud();
+    }
+
+    private static int Axis(int bits, int negative, int positive) =>
+        ((bits & positive) != 0 ? 1 : 0) - ((bits & negative) != 0 ? 1 : 0);
+
+    // flat array: header(26), ledges(4), rings(2), enemies(7), bullets(4), events(4); mirrored in gameInterop.render
+    private float[] Snapshot()
+    {
+        var p = _engine.Player;
+        var near = p.Pos.Y;
+        bool Near(float y) => MathF.Abs(y - near) < 900;
+        var ledges = _engine.Ledges.Where(l => Near(l.Y)).ToList();
+        var rings = _engine.Rings.Where(r => Near(r.Y)).ToList();
+        var enemies = _engine.Enemies.Where(e => Near(e.Pos.Y)).ToList();
+        var hook = p.HookedTo ?? default;
+        var target = _engine.HookTarget ?? default;
+
+        var f = new List<float>(512)
+        {
+            p.Pos.X, p.Pos.Y, p.Vel.X, p.Vel.Y, p.Facing, p.Grounded ? 1 : 0,
+            p.HookedTo != null ? 1 : 0, hook.X, hook.Y,
+            p.KickTime, p.Invuln, p.Diving ? 1 : 0, p.Ammo, p.ReloadTime,
+            _engine.LavaY, _engine.HitStop,
+            _engine.HookTarget != null ? 1 : 0, target.X, target.Y,
+            _state == State.Paused ? 1 : 0, _engine.IsOver ? 1 : 0,
+            ledges.Count, rings.Count, enemies.Count, _engine.Bullets.Count, _engine.Events.Count,
+        };
+        foreach (var l in ledges) f.AddRange([l.X, l.Y, l.Width, l.IsLanding ? l.Floor : 0]);
+        foreach (var r in rings) f.AddRange([r.X, r.Y]);
+        foreach (var e in enemies) f.AddRange([e.Pos.X, e.Pos.Y, (int)e.Kind, (int)e.State, e.Timer, e.Flash, e.Vel.X]);
+        foreach (var b in _engine.Bullets) f.AddRange([b.Pos.X, b.Pos.Y, b.Vel.X, b.Vel.Y]);
+        foreach (var e in _engine.Events)
+        {
+            f.AddRange([(int)e.Type, e.Pos.X, e.Pos.Y, e.Value]);
+            if (e.Type == Hints[_hint].Done && _hint < Hints.Length - 1) _hint++;
+        }
+        _engine.Events.Clear();
+        return f.ToArray();
+    }
+
+    private void RefreshHud()
+    {
+        var p = _engine.Player;
+        var key = (p.Hearts, p.Ammo, p.ReloadTime > 0, _engine.Floor, _engine.Score, _engine.Combo, _hint);
+        if (key.Equals(_hudKey)) return;
+        _hudKey = key;
+        StateHasChanged();
+    }
+
+    private void SetState(State state)
+    {
+        _state = state;
+        _hudKey = null;
+        _pending = 0;
+        _accumulator = 0;
+        Js.InvokeVoid("gameInterop.setPlaying", state == State.Playing);
+        StateHasChanged();
+        Js.InvokeVoid("gameInterop.focusScreen");
+    }
+
+    private void Start()
+    {
+        _engine = NewEngine();
+        _personalBest = null;
+        _hint = 0;
+        Js.InvokeVoid("gameInterop.reset");
+        SetState(State.Playing);
+    }
+
+    private void Pause() => SetState(State.Paused);
+    private void Resume() => SetState(State.Playing);
+
+    private void ToMenu()
+    {
+        _engine = NewEngine();
+        Js.InvokeVoid("gameInterop.reset");
+        SetState(State.Menu);
+    }
+
+    private void ToggleMute()
+    {
+        _muted = !_muted;
+        Js.InvokeVoid("gameInterop.setMuted", _muted);
+    }
+
+    private void EndRun()
+    {
+        _newBest = _engine.Score > _best;
+        if (_newBest)
+        {
+            _best = _engine.Score;
+            Js.InvokeVoid("localStorage.setItem", "ch_highscore", _best.ToString());
+        }
+        _saveStatus = _token == null ? "Playing as a guest. Sign in at the portal to save scores." : "Saving score…";
+        SetState(State.Over);
+        if (_token != null) _ = SubmitAsync(_engine); // runs once: only the Playing state reaches here
+    }
+
+    // ── portal: scores + leaderboard (the portal auth server owns both) ──
+
+    private async Task SubmitAsync(Engine run)
+    {
+        var saved = false;
+        List<LeaderboardEntry>? mine = null;
+        try
+        {
+            using var post = await Send(HttpMethod.Post, "api/scores",
+                JsonContent.Create(new { Value = run.Score, Kills = run.Kills, Level = run.Floor }));
+            saved = post.IsSuccessStatusCode;
+            using var get = await Send(HttpMethod.Get, "api/scores/me");
+            if (get.IsSuccessStatusCode) mine = await get.Content.ReadFromJsonAsync<List<LeaderboardEntry>>();
+        }
+        catch { /* a portal outage must never crash the game; the status line reports a failed save */ }
+        if (run != _engine) return; // the player already moved on
+        _saveStatus = saved ? "Score saved to the portal." : "Could not save the score. Sign in again at the portal before the next run.";
+        _personalBest = mine;
+        StateHasChanged();
+    }
+
+    private Task<HttpResponseMessage> Send(HttpMethod method, string url, HttpContent? body = null)
+    {
+        var request = new HttpRequestMessage(method, url) { Content = body };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
+        return Http.SendAsync(request);
+    }
+
+    private async Task ShowLeaderboard()
+    {
+        _returnTo = _state;
+        _loading = true;
+        SetState(State.Leaderboard);
+        await LoadLeaderboard();
+    }
+
+    private void CloseLeaderboard() => SetState(_returnTo);
+
+    private async Task LoadLeaderboard()
+    {
+        _loading = true;
+        _leaderboard = null;
+        StateHasChanged();
+        try { _leaderboard = await Http.GetFromJsonAsync<List<LeaderboardEntry>>("api/leaderboard"); }
+        catch { /* shown as "could not reach the portal" */ }
+        _loading = false;
+        StateHasChanged();
+    }
+
+    private static string? Username(string? token)
+    {
+        var parts = token?.Split('.');
+        if (parts is not { Length: >= 2 }) return null;
+        try
+        {
+            var payload = parts[1].Replace('-', '+').Replace('_', '/');
+            payload += new string('=', (4 - payload.Length % 4) % 4);
+            using var doc = System.Text.Json.JsonDocument.Parse(Convert.FromBase64String(payload));
+            return doc.RootElement.TryGetProperty("unique_name", out var v) ? v.GetString() : null;
+        }
+        catch { return null; }
+    }
+}

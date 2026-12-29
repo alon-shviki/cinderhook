@@ -1,0 +1,183 @@
+:root {
+    color-scheme: dark;
+    --bg: #140c10;
+    --panel: #231619;
+    --raised: #3a2429;
+    --edge: #6b4248;
+    --amber: #ff9d3d;
+    --lilac: #ffd98a;
+    --text: #f7ece2;
+    --muted: #c2a9a0;
+    --serif: Georgia, 'Iowan Old Style', 'Palatino Linotype', serif;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+html, body {
+    height: 100%;
+    overflow: hidden;
+    overscroll-behavior: none;
+    -webkit-user-select: none; user-select: none;
+    color: var(--text);
+    font: 16px/1.5 system-ui, sans-serif;
+}
+/* the furnace wall around the shaft: brick courses over a glow from below */
+body {
+    background:
+        radial-gradient(120% 60% at 50% 110%, rgba(255, 98, 24, 0.35), transparent 70%),
+        repeating-linear-gradient(0deg, transparent 0 46px, rgba(0, 0, 0, 0.35) 46px 49px),
+        repeating-linear-gradient(90deg, transparent 0 110px, rgba(0, 0, 0, 0.18) 110px 113px),
+        var(--bg);
+}
+
+.game {
+    display: grid;
+    grid-template: "hud" auto "stage" minmax(0, 1fr) / minmax(0, 1fr);
+    gap: 8px;
+    height: 100vh; height: 100dvh;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+}
+.stage { grid-area: stage; position: relative; min-width: 0; min-height: 0; }
+/* the canvas is out of flow, so its size never feeds back into the stage size */
+#view { position: absolute; inset: 0; margin: auto; touch-action: none; border-radius: 6px; box-shadow: 0 0 0 3px #573239, 0 0 0 6px #1c1013, 0 0 70px rgba(255, 98, 24, 0.22); }
+body.playing { cursor: crosshair; }
+body.playing #view { cursor: none; }
+
+.hud { grid-area: hud; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px; min-height: 48px; font-variant-numeric: tabular-nums; }
+.plate, .guide > div { background: linear-gradient(#2c1c20, #1d1215); border: 1px solid var(--edge); border-radius: 10px; box-shadow: inset 0 1px 0 rgba(255, 214, 170, 0.12), 0 4px 12px rgba(0, 0, 0, 0.45); }
+.plate { display: flex; align-items: baseline; gap: 6px; padding: 4px 7px; }
+.plate small { color: var(--muted); font-size: 0.65rem; letter-spacing: 0.04em; text-transform: uppercase; }
+.plate b { color: var(--amber); font-size: 1.15rem; }
+.hud i { font-style: normal; opacity: 0.22; }
+.hearts { color: #ff5468; font-size: 1.2rem; letter-spacing: 2px; }
+.ammo { display: inline-block; min-width: 3.4em; color: var(--lilac); }
+.plate.combo { border-color: var(--amber); box-shadow: 0 0 14px rgba(255, 157, 61, 0.5); }
+/* in the compact top bar, hearts and shots explain themselves */
+.plate:nth-child(-n+2) small, .plate.combo small { display: none; }
+.hud .pause { padding: 4px 10px; }
+
+.hint { position: absolute; z-index: 2; top: 10px; left: 50%; translate: -50% 0; width: max-content; max-width: min(92%, 460px); padding: 8px 14px; text-align: center; font-weight: 700; font-size: 0.95rem; background: rgba(20, 10, 12, 0.88); border: 1px solid var(--amber); border-radius: 999px; pointer-events: none; }
+.guide { grid-area: guide; display: none; }
+.guide > div { padding: 14px 16px; }
+
+/* wide desktop: status left of the tower, controls right of it, both hugging it */
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+    body:not(.touch) .game { grid-template: "hud stage guide" minmax(0, 1fr) / minmax(0, 1fr) min(calc((100dvh - 16px) * 0.75), calc(100vw - 660px)) minmax(0, 1fr); gap: 24px; }
+    body:not(.touch) .hud { flex-direction: column; flex-wrap: nowrap; align-items: stretch; justify-content: flex-start; justify-self: end; width: min(230px, 100%); gap: 10px; }
+    body:not(.touch) .plate { flex-direction: column; align-items: flex-start; gap: 0; padding: 10px 16px; }
+    body:not(.touch) .plate small { display: block; font-size: 0.75rem; }
+    body:not(.touch) .plate b { font: 400 2.4rem/1.15 var(--serif); }
+    body:not(.touch) .hearts { font-size: 2rem; }
+    body:not(.touch) .ammo { font-size: 1.5rem; line-height: 2rem; }
+    body:not(.touch) .guide { display: block; align-self: end; justify-self: start; width: min(320px, 100%); }
+}
+
+/* key or touch wording, whichever the player is using */
+body:not(.touch) .tc, body.touch .kb { display: none !important; }
+
+.keys { display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; align-items: center; text-align: left; font-size: 0.9rem; }
+.keys dt { color: var(--lilac); font-weight: 700; }
+.keys dd { display: flex; flex-wrap: wrap; gap: 4px; }
+kbd { min-width: 1.9em; padding: 1px 7px; text-align: center; font: 700 0.8rem/1.6 ui-monospace, Consolas, monospace; color: var(--text); background: #120a0c; border: 1px solid var(--edge); border-bottom-width: 3px; border-radius: 5px; }
+.tip { margin-top: 10px; color: var(--muted); font-size: 0.85rem; text-align: left; }
+
+/* touch: move bottom-left, actions in an arc bottom-right, all outside the play field */
+.pad, .buttons { display: none; touch-action: none; }
+body.touch .game { --u: min(1px, 0.256vw); grid-template: "hud hud" auto "stage stage" minmax(0, 1fr) "pad buttons" auto / 1fr 1fr; }
+body.touch .pad { grid-area: pad; display: grid; grid-template: ". u ." 1fr "l . r" 1fr ". d ." 1fr / 1fr 1fr 1fr; place-items: center; place-self: end start;
+    width: calc(164 * var(--u)); aspect-ratio: 1; margin: 0 0 8px 4px; background: radial-gradient(circle, #3a2429 28%, #231619 30%); border: 2px solid var(--edge); border-radius: 50%; color: var(--lilac); font-size: 1.3rem; }
+.pad span { pointer-events: none; }
+.pad span:nth-child(1) { grid-area: u; }
+.pad span:nth-child(2) { grid-area: l; }
+.pad span:nth-child(3) { grid-area: r; }
+.pad span:nth-child(4) { grid-area: d; }
+body.touch .buttons { grid-area: buttons; display: block; position: relative; place-self: end; width: calc(184 * var(--u)); height: calc(184 * var(--u)); margin: 0 4px 8px 0; }
+.buttons button { position: absolute; touch-action: none; min-width: 0; min-height: 0; padding: 0; border-radius: 50%; border-width: 2px; }
+.buttons button.on { background: var(--edge); border-color: var(--amber); scale: 0.94; }
+.b-jump { right: 0; bottom: 0; width: calc(92 * var(--u)); height: calc(92 * var(--u)); }
+.buttons .b-jump { border-color: var(--amber); }
+.b-hook { right: calc(100 * var(--u)); bottom: calc(8 * var(--u)); width: calc(80 * var(--u)); height: calc(80 * var(--u)); }
+.b-shoot { right: calc(6 * var(--u)); bottom: calc(100 * var(--u)); width: calc(80 * var(--u)); height: calc(80 * var(--u)); }
+.b-kick { right: calc(98 * var(--u)); bottom: calc(98 * var(--u)); width: calc(70 * var(--u)); height: calc(70 * var(--u)); }
+@media (orientation: landscape) {
+    body.touch .game { --u: min(1px, 0.27vh); grid-template: "hud stage ." auto "pad stage buttons" minmax(0, 1fr) / 196px minmax(0, 1fr) 196px; }
+    body.touch .hud { align-content: start; }
+}
+
+button {
+    min-height: 44px; min-width: 44px; padding: 8px 18px;
+    font: inherit; font-weight: 700; line-height: 1.3; color: var(--text);
+    background: linear-gradient(#46292f, #321d22); border: 1px solid var(--edge); border-radius: 10px;
+    box-shadow: inset 0 1px 0 rgba(255, 214, 170, 0.14), 0 3px 0 #12090b;
+    cursor: pointer;
+}
+button:hover { border-color: var(--lilac); }
+button:active { translate: 0 2px; box-shadow: inset 0 1px 0 rgba(255, 214, 170, 0.14), 0 1px 0 #12090b; }
+button.primary { background: linear-gradient(#ffb257, #f2741f); border-color: #ffc27a; color: #2a1200; }
+button.primary:hover { background: linear-gradient(#ffc27a, #ff8a33); }
+button.big { min-height: 56px; font-size: 1.2rem; letter-spacing: 0.06em; text-transform: uppercase; }
+:focus-visible { outline: 3px solid var(--lilac); outline-offset: 2px; }
+h1:focus-visible { outline: none; } /* focused only so screen readers announce the screen */
+
+.screen { position: fixed; inset: 0; z-index: 10; display: flex; padding: 16px; overflow-y: auto; background: radial-gradient(90% 55% at 50% 108%, rgba(255, 98, 24, 0.4), transparent 70%), rgba(14, 6, 9, 0.62); animation: enter 0.2s ease-out; }
+@keyframes enter { from { opacity: 0; } }
+/* iron plate: ember seam on top, a rivet in each corner */
+.panel {
+    display: flex; flex-direction: column; gap: 14px;
+    width: 100%; max-width: 440px; margin: auto; padding: 28px;
+    background:
+        radial-gradient(circle at 14px 14px, #a97e68 0 3px, #120a0c 4px, transparent 5px),
+        radial-gradient(circle at calc(100% - 14px) 14px, #a97e68 0 3px, #120a0c 4px, transparent 5px),
+        radial-gradient(circle at 14px calc(100% - 14px), #a97e68 0 3px, #120a0c 4px, transparent 5px),
+        radial-gradient(circle at calc(100% - 14px) calc(100% - 14px), #a97e68 0 3px, #120a0c 4px, transparent 5px),
+        linear-gradient(#2f1e22, #1b1013);
+    border: 2px solid var(--edge); border-top-color: var(--amber); border-radius: 16px;
+    box-shadow: 0 0 0 4px #12090b, 0 -6px 40px rgba(255, 122, 47, 0.25), 0 24px 60px rgba(0, 0, 0, 0.7);
+    text-align: center;
+}
+.panel.wide { max-width: 760px; }
+.columns { display: grid; gap: 24px; }
+.stack { display: flex; flex-direction: column; justify-content: center; gap: 12px; }
+.howto { padding: 16px; background: rgba(0, 0, 0, 0.28); border: 1px solid var(--raised); border-radius: 12px; }
+@media (min-width: 700px) {
+    .columns { grid-template-columns: 1fr 1fr; }
+}
+h1 { font: 400 2.2rem/1.2 var(--serif); }
+h1.title { font-size: clamp(2.6rem, 11vw, 3.6rem); line-height: 1.1; background: linear-gradient(#ffe29a 20%, #ff9d3d 55%, #e8481c 90%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 16px rgba(255, 110, 30, 0.55)); }
+h2 { margin-bottom: 10px; font: 400 1.15rem/1.3 var(--serif); color: var(--amber); text-align: left; }
+.lead, .foot, caption { color: var(--muted); }
+.foot { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; font-size: 0.9rem; }
+.row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.total small, .tiles dt { display: block; color: var(--muted); font-size: 0.75rem; letter-spacing: 0.1em; text-transform: uppercase; }
+.total b { display: block; font: 400 4rem/1.05 var(--serif); color: var(--amber); text-shadow: 0 0 28px rgba(255, 122, 47, 0.6); }
+.tiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.tiles > div { padding: 8px 4px; background: rgba(0, 0, 0, 0.3); border: 1px solid var(--raised); border-radius: 10px; }
+.tiles > div.new { border-color: var(--amber); }
+.tiles dd { font: 400 1.6rem/1.3 var(--serif); }
+.scroll { flex: 1; min-height: 120px; overflow: auto; }
+.scroll button { margin-top: 12px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { padding: 6px; border-bottom: 1px solid var(--raised); overflow-wrap: anywhere; }
+th { color: var(--muted); font-weight: 400; font-size: 0.8rem; text-transform: uppercase; }
+tbody tr:nth-child(odd) { background: rgba(0, 0, 0, 0.2); }
+.scroll tbody tr:nth-child(-n+3) td:first-child { color: var(--amber); font-weight: 800; font-size: 1.15rem; }
+tr.self { color: var(--amber); font-weight: 700; }
+
+@media (max-height: 520px) {
+    .screen { padding: 8px; }
+    .panel { gap: 8px; padding: 18px 24px; }
+    .stack { gap: 8px; }
+    h1.title { font-size: 2.2rem; }
+    button.big { min-height: 46px; }
+    .keys { gap: 3px 10px; font-size: 0.8rem; }
+    .total b { font-size: 2.4rem; }
+}
+
+.loading { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; color: var(--muted); }
+.loading-bar { width: 240px; height: 8px; border: 1px solid var(--edge); border-radius: 4px; overflow: hidden; }
+.loading-bar i { display: block; height: 100%; background: var(--amber); width: var(--blazor-load-percentage, 0%); }
+
+#blazor-error-ui { display: none; position: fixed; bottom: 0; left: 0; right: 0; z-index: 100; background: #7f1d1d; color: #fff; padding: 10px 16px; }
+#blazor-error-ui a { color: #fff; }
+
+@media (prefers-reduced-motion: reduce) { .screen { animation: none; } }

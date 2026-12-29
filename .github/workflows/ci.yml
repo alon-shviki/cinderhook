@@ -1,0 +1,21 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  ci:
+    uses: alon-shviki/game-portal/.github/workflows/dotnet-ci.yml@main
+    with:
+      project: Cinderhook.Client/Cinderhook.Client.csproj
+      tests: Cinderhook.Tests/Cinderhook.Tests.csproj
+      image: cinderhook-client
+      context: .
+      dockerfile: Cinderhook.Client/Dockerfile
