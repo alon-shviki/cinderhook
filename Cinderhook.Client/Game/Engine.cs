@@ -18,7 +18,10 @@ public sealed partial class Engine
 
     public Player Player { get; } = new()
     {
-        Pos = new(Width / 2, -PlayerH / 2), Grounded = true, Hearts = MaxHearts, Ammo = MaxAmmo,
+        Pos = new(Width / 2, -PlayerH / 2),
+        Grounded = true,
+        Hearts = MaxHearts,
+        Ammo = MaxAmmo,
     };
     public List<Ledge> Ledges { get; } = new();
     public List<Vector2> Rings { get; } = new();
