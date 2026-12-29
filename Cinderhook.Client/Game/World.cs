@@ -55,7 +55,9 @@ public sealed partial class Engine
             var x = Between(min, max);
             Enemies.Add(new Enemy
             {
-                Kind = EnemyKind.Crawler, Hp = CrawlerHp, Pos = new(x, l.Y - CrawlerH / 2),
+                Kind = EnemyKind.Crawler,
+                Hp = CrawlerHp,
+                Pos = new(x, l.Y - CrawlerH / 2),
                 Dir = _rng.Next(2) * 2 - 1,
             });
         }
@@ -66,7 +68,8 @@ public sealed partial class Engine
             var l = route[_rng.Next(route.Count)];
             Enemies.Add(new Enemy
             {
-                Kind = EnemyKind.Wisp, Hp = WispHp,
+                Kind = EnemyKind.Wisp,
+                Hp = WispHp,
                 Pos = new(Between(RingMinX, RingMaxX), l.Y - Between(40, 80)),
             });
         }
